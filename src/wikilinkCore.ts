@@ -9,8 +9,10 @@ export interface ExcludeRegexps {
 export function createExcludeMatcher(): (settings: ExtremeWikilinksSettings) => ExcludeRegexps {
   let key: string | null = null;
   let regexps: ExcludeRegexps = { source: [], target: [] };
+
   return (settings) => {
     const nextKey = JSON.stringify(settings.excludePatterns);
+
     if (nextKey !== key) {
       key = nextKey;
       regexps = {
@@ -18,6 +20,7 @@ export function createExcludeMatcher(): (settings: ExtremeWikilinksSettings) => 
         target: compileExcludePatterns(settings.excludePatterns.filter(({ matchTarget }) => matchTarget)),
       };
     }
+
     return regexps;
   };
 }
@@ -37,4 +40,3 @@ export function isPathExcluded(sourcePath: string, excludeRegexps: RegExp[]): bo
 export function formatOriginalWikilink(rawTarget: string, linkDisplayText: string | null): string {
   return linkDisplayText ? `[[${rawTarget}|${linkDisplayText}]]` : `[[${rawTarget}]]`;
 }
-

@@ -61,11 +61,15 @@ export function createWikilinkRenderRequest(sourcePath: string, rawTarget: strin
   };
 }
 
-export function getOrCompute<K, V>(cache: Map<K, V>, key: K, compute: () => V): V {
-  if (!cache.has(key)) {
-    cache.set(key, compute());
-  }
-  return cache.get(key) as V;
+export function getOrCompute<K, V extends object | null>(cache: Map<K, V>, key: K, compute: () => V): V {
+  const cached = cache.get(key);
+
+  if (cached !== undefined) return cached;
+  const value = compute();
+
+  cache.set(key, value);
+
+  return value;
 }
 
 function renderKey(...parts: string[]): string {
@@ -74,23 +78,28 @@ function renderKey(...parts: string[]): string {
 
 export function resolveTargetFile(app: App, target: string, sourcePath: string): TFile | null {
   const cleanTarget = parseLinktext(target).path.trim();
+
   if (!cleanTarget) return null;
+
   return app.metadataCache.getFirstLinkpathDest(cleanTarget, sourcePath);
 }
 
 export function resolveExplicitTargetFile(app: App, path: string): TFile | null {
   const file = app.vault.getAbstractFileByPath(path);
+
   return file instanceof TFile ? file : null;
 }
 
 export function getWikilinkRenderMatch(app: App, settings: ExtremeWikilinksSettings, request: WikilinkRenderRequest, caches: WikilinkRenderCaches, excludeRegexps: ExcludeRegexps): WikilinkRenderMatch | null {
   if (request.directive?.kind === 'skip') return null;
   const targetFile = getOrCompute(caches.targetFiles, request.rawTarget, () => resolveTargetFile(app, request.rawTarget, request.sourcePath));
+
   if (!targetFile) return null;
   if (isPathExcluded(targetFile.path, excludeRegexps.target)) return null;
 
   const linkDisplayText = request.linkDisplayText ?? targetFile.basename;
   const sourceHeading = request.sourceHeading ?? findSourceHeadingBefore(app, request.sourcePath, request);
+
   return getOrCreateRenderMatch(
     app,
     settings.templates,
@@ -120,6 +129,7 @@ export function createTemplateContext(app: App, targetFile: TFile, linkDestinati
 export function createRenderMatch(app: App, templates: LinkTemplate[], targetFile: TFile, linkDestination: string, linkDisplayText: string, explicitLinkDisplayText: string | null, sourceHeading: string, sourcePath: string, templateName?: string): WikilinkRenderMatch | null {
   const templateContext = createTemplateContext(app, targetFile, linkDestination, linkDisplayText, sourcePath);
   const template = chooseTemplate(templates, { sourceHeading, templateContext, readFrontmatter: parseFrontMatterEntry }, templateName);
+
   if (!template) return null;
 
   return {
@@ -138,6 +148,7 @@ export function createRenderMatch(app: App, templates: LinkTemplate[], targetFil
 
 export function getOrCreateRenderMatch(app: App, templates: LinkTemplate[], targetFile: TFile, linkDestination: string, linkDisplayText: string, explicitLinkDisplayText: string | null, sourceHeading: string, sourcePath: string, cache: Map<string, WikilinkRenderMatch | null>, templateName?: string): WikilinkRenderMatch | null {
   const key = renderKey(sourcePath, targetFile.path, renderKey(linkDestination, linkDisplayText), sourceHeading, templateName === undefined ? 'auto' : `template=${templateName}`);
+
   return getOrCompute(cache, key, () => createRenderMatch(app, templates, targetFile, linkDestination, linkDisplayText, explicitLinkDisplayText, sourceHeading, sourcePath, templateName));
 }
 
@@ -149,11 +160,13 @@ export function getRenderedParts(app: App, match: WikilinkRenderMatch, cache: Ma
     match.targetPath,
     templateRenderKey(match.template),
   );
+
   return getOrCompute(cache, key, () => renderTemplate(app, match.targetFile, match.template, match.templateContext, match.template.collapseSpaces));
 }
 
 export function parseWikilinkTarget(raw: string): { target: string; linkDisplayText: string | null } {
   const pipeIndex = raw.indexOf('|');
+
   if (pipeIndex === -1) {
     return { target: raw.trim(), linkDisplayText: null };
   }
@@ -161,6 +174,7 @@ export function parseWikilinkTarget(raw: string): { target: string; linkDisplayT
   const rawTarget = raw.substring(0, pipeIndex);
   const target = (rawTarget.endsWith('\\') ? rawTarget.slice(0, -1) : rawTarget).trim();
   const linkDisplayText = raw.substring(pipeIndex + 1).trim();
+
   return { target, linkDisplayText: linkDisplayText || null };
 }
 
@@ -171,14 +185,17 @@ export function findWikilinkTokens(text: string, baseOffset: number): WikilinkTo
 
   while ((match = regex.exec(text)) !== null) {
     const linkStart = match.index;
+
     if (text[linkStart - 1] === '!') continue;
     if (isEscaped(text, linkStart)) continue;
 
     const { target, linkDisplayText } = parseWikilinkTarget(match[1].trim());
+
     if (!target) continue;
 
     const from = baseOffset + linkStart;
     const marker = parseWikilinkDirective(text, regex.lastIndex);
+
     tokens.push({
       from, to: from + match[0].length, rawTarget: target, linkDisplayText,
       marker: marker ? { ...marker, from: baseOffset + marker.from, to: baseOffset + marker.to } : undefined,
@@ -190,9 +207,11 @@ export function findWikilinkTokens(text: string, baseOffset: number): WikilinkTo
 
 function isEscaped(text: string, index: number): boolean {
   let slashCount = 0;
+
   for (let current = index - 1; current >= 0 && text[current] === '\\'; current -= 1) {
     slashCount += 1;
   }
+
   return slashCount % 2 === 1;
 }
 
@@ -202,18 +221,22 @@ function getLinkSubpath(linkDestination: string): string {
 
 function findSourceHeadingBefore(app: App, sourcePath: string, request: WikilinkRenderRequest): string {
   if (request.sourceLine === undefined) return '';
+
   return findHeadingBeforeLine(app, sourcePath, request.sourceLine);
 }
 
 export function findHeadingBeforeLine(app: App, sourcePath: string, line: number): string {
   const sourceFile = app.vault.getAbstractFileByPath(sourcePath);
+
   if (!(sourceFile instanceof TFile)) return '';
 
   const headings = app.metadataCache.getFileCache(sourceFile)?.headings ?? [];
   let result = '';
+
   for (const heading of headings) {
     if (heading.position.start.line >= line) break;
     result = heading.heading;
   }
+
   return result;
 }

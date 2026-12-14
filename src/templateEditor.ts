@@ -47,14 +47,18 @@ const SECTIONS = {
 
 function completeTemplate(context: CompletionContext, values: TemplateValues | null): CompletionResult | null {
   const member = context.matchBefore(/\b(?:this|h)\.[\w$]*/);
+
   if (member) {
     const from = member.from + member.text.indexOf('.') + 1;
     const options = member.text.startsWith('h.') ? helperCompletions('') : valueCompletions(values, 'member');
+
     return { from, options, validFor: WORD };
   }
 
   const opened = context.matchBefore(/\{[\w$]*/);
+
   if (!opened) return null;
+
   return {
     from: opened.from + 1,
     options: [...valueCompletions(values, 'expression'), ...helperCompletions('h.')],
@@ -66,6 +70,7 @@ function helperCompletions(prefix: string): Completion[] {
   return HELPERS.map(helper => {
     const args = /\((.*)\)/.exec(helper.signature)?.[1] ?? '';
     const fields = args ? args.split(', ').map(arg => `\${${arg}}`).join(', ') : '';
+
     return snippetCompletion(`${prefix}${helper.name}(${fields})`, {
       label: helper.name,
       displayLabel: `h.${helper.name}`,
@@ -104,8 +109,10 @@ function valueCompletions(values: TemplateValues | null, mode: 'member' | 'expre
 
 function valueApply(key: string, mode: 'member' | 'expression'): Completion['apply'] {
   const access = propertyAccess(key);
+
   if (mode === 'expression') return `this${access}`;
   if (access.startsWith('.')) return key;
+
   return (view, _completion, from, to) => {
     view.dispatch({ changes: { from: from - 1, to, insert: access }, selection: { anchor: from - 1 + access.length } });
   };

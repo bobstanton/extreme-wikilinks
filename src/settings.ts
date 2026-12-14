@@ -18,33 +18,42 @@ export interface LinkTemplate {
 }
 
 export interface ExtremeWikilinksSettings {
+  checkForUpdates: boolean;
   excludePatterns: ExcludePattern[];
   templates: LinkTemplate[];
 }
 
 export const DEFAULT_SETTINGS: ExtremeWikilinksSettings = {
+  checkForUpdates: true,
   excludePatterns: [],
   templates: [],
 };
 
-type PartialLinkTemplate = Partial<LinkTemplate> & Pick<LinkTemplate, 'id' | 'body'>;
-type LegacyExcludePattern = string | Partial<ExcludePattern>;
-type LegacySettings = Partial<Omit<ExtremeWikilinksSettings, 'excludePatterns'>> & {
-  collapseSpaces?: boolean;
-  excludePatterns?: LegacyExcludePattern[];
-  excludeSourceNotes?: boolean;
-  excludeTargetNotes?: boolean;
-};
+const HEADING_MATCH_MODES = ['exact', 'regex'] as const;
 
-export function normalizeSettings(settings: LegacySettings): ExtremeWikilinksSettings {
-  const templates = settings.templates ?? [];
-  for (const template of templates) {
-    normalizeTemplateInPlace(template, settings.collapseSpaces);
-  }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function listOf(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function booleanOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function textOr(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+export function normalizeSettings(saved: unknown): ExtremeWikilinksSettings {
+  const settings = isRecord(saved) ? saved : {};
 
   return {
-    templates,
-    excludePatterns: normalizeExcludePatterns(settings),
+    checkForUpdates: booleanOr(settings.checkForUpdates, true),
+    templates: listOf(settings.templates).filter(isRecord).map(normalizeTemplate),
+    excludePatterns: listOf(settings.excludePatterns).filter(isRecord).map(normalizeExcludePattern),
   };
 }
 
@@ -70,29 +79,23 @@ export function createTemplate(overrides: Partial<LinkTemplate> = {}): LinkTempl
   };
 }
 
-function normalizeExcludePatterns(settings: LegacySettings): ExcludePattern[] {
-  return (settings.excludePatterns ?? []).map(item => {
-    if (typeof item === 'string') {
-      return {
-        pattern: item,
-        matchSource: settings.excludeSourceNotes ?? true,
-        matchTarget: settings.excludeTargetNotes ?? false,
-      };
-    }
-
-    return {
-      pattern: item.pattern ?? '',
-      matchSource: item.matchSource ?? settings.excludeSourceNotes ?? true,
-      matchTarget: item.matchTarget ?? settings.excludeTargetNotes ?? false,
-    };
-  });
+function normalizeExcludePattern(item: Record<string, unknown>): ExcludePattern {
+  return {
+    pattern: textOr(item.pattern, ''),
+    matchSource: booleanOr(item.matchSource, true),
+    matchTarget: booleanOr(item.matchTarget, false),
+  };
 }
 
-function normalizeTemplateInPlace(template: PartialLinkTemplate, legacyCollapseSpaces: boolean | undefined): asserts template is LinkTemplate {
-  template.enabled ??= true;
-  template.collapseSpaces ??= legacyCollapseSpaces ?? true;
-  template.targetProperty ??= '';
-  template.targetValue ??= '';
-  template.sourceHeading ??= '';
-  template.sourceHeadingMatch ??= 'exact';
+function normalizeTemplate(template: Record<string, unknown>): LinkTemplate {
+  return {
+    id: textOr(template.id, ''),
+    body: textOr(template.body, ''),
+    enabled: booleanOr(template.enabled, true),
+    collapseSpaces: booleanOr(template.collapseSpaces, true),
+    targetProperty: textOr(template.targetProperty, ''),
+    targetValue: textOr(template.targetValue, ''),
+    sourceHeading: textOr(template.sourceHeading, ''),
+    sourceHeadingMatch: HEADING_MATCH_MODES.find(mode => mode === template.sourceHeadingMatch) ?? 'exact',
+  };
 }

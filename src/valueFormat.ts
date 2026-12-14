@@ -13,11 +13,13 @@ export function formatValue(value: unknown, { maxLength = 300, timestamp = false
   if (typeof value === 'string') return value === '' ? '""' : truncate(value, maxLength);
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
   let text: string;
+
   try {
     text = JSON.stringify(value) ?? String(value);
   } catch {
     text = String(value);
   }
+
   return truncate(text, maxLength);
 }
 

@@ -10,10 +10,7 @@ export interface RenderedTemplateParts {
 }
 
 export class TemplateRenderError extends Error {
-  constructor(
-    message: string,
-    readonly diagnostics: readonly string[],
-  ) {
+  constructor(message: string, readonly diagnostics: readonly string[]) {
     super(message);
     this.name = 'TemplateRenderError';
   }
@@ -27,6 +24,7 @@ export async function renderTemplate(app: App, targetFile: TFile, template: Link
     formatArray: formatMarkdownArray,
   });
   const { result, hasUnresolved, diagnostics } = await resolver.resolveWithDetails(template.body);
+
   if (hasUnresolved) {
     throw new TemplateRenderError(
       'Template contains unresolved placeholders',
@@ -49,6 +47,7 @@ export async function validateTemplateSyntax(body: string): Promise<string | nul
   });
 
   let diagnostics;
+
   try {
     ({ diagnostics } = await resolver.resolveWithDetails(body));
   } catch (error) {
@@ -56,23 +55,28 @@ export async function validateTemplateSyntax(body: string): Promise<string | nul
   }
 
   const diagnostic = diagnostics[0];
+
   if (!diagnostic) return null;
 
   const target = diagnostic.expression !== undefined ? `{${diagnostic.expression}}` : diagnostic.placeholder;
+
   return diagnostic.message ? `${diagnostic.message} in ${target}` : `Invalid template syntax near ${target}`;
 }
 
 function createForgivingContext(): Record<string, unknown> {
+  function get(_target: object, key: string | symbol): unknown {
+    if (key === 'then') return undefined;
+    if (key === Symbol.toPrimitive) return () => '';
+    return forgiving;
+  }
+
   const forgiving: object = new Proxy(function forgivingTarget() { return undefined; }, {
-    get: (_target, key) => {
-      if (key === 'then') return undefined;
-      if (key === Symbol.toPrimitive) return () => '';
-      return forgiving;
-    },
+    get,
     apply: () => forgiving,
     construct: () => forgiving,
   });
-  return forgiving as Record<string, unknown>;
+
+  return new Proxy<Record<string, unknown>>({}, { get });
 }
 
 function formatMarkdownArray(values: readonly unknown[], escapeValue: (value: string) => string): string {
@@ -96,6 +100,7 @@ function buildWikilinkContext(context: TemplateContext): Record<string, unknown>
 export function collectTemplateValues(app: App, targetFile: TFile, context: TemplateContext): Record<string, unknown> {
   const provided = new ObsidianContextProvider(app, targetFile).getEagerProperties();
   const values: Record<string, unknown> = {};
+
   for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(provided))) {
     try {
       values[key] = descriptor.get ? descriptor.get.call(provided) as unknown : descriptor.value;
@@ -103,5 +108,6 @@ export function collectTemplateValues(app: App, targetFile: TFile, context: Temp
       values[key] = new UnreadableValue(messageOf(error));
     }
   }
+
   return { ...values, ...buildWikilinkContext(context) };
 }

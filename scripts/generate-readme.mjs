@@ -39,31 +39,40 @@ const provided = new Set([
   ...Object.keys(new ObsidianContextProvider(app, file).getLazyProperties()),
 ]);
 const documented = new Set(BUILTIN_VALUES.map(value => value.name));
+
 assert.deepEqual([...provided].filter(name => !documented.has(name)), [], 'Template values missing from src/builtins.ts');
 assert.deepEqual([...documented].filter(name => !provided.has(name)), [], 'src/builtins.ts lists values templates do not get');
 const helperNames = Object.keys(createHelpers());
 const documentedHelpers = new Set(HELPERS.map(helper => helper.name));
+
 assert.deepEqual(helperNames.filter(name => !documentedHelpers.has(name)), [], 'Helpers missing from src/builtins.ts');
 assert.deepEqual([...documentedHelpers].filter(name => !helperNames.includes(name)), [], 'src/builtins.ts lists helpers that do not exist');
 
 const lines = [START, ''];
+
 for (const group of ['Link', 'Note', 'Date and vault']) {
   lines.push(`**${group}**`, '');
+
   for (const value of BUILTIN_VALUES.filter(item => item.group === group)) {
     lines.push(`- \`{this.${value.name}}\` - ${value.description}`);
   }
+
   lines.push('');
 }
+
 lines.push('### Helpers', '', 'Helpers are under `h`, such as `{h.joinPresent([this.Distance, this.Address], " - ")}`:', '');
+
 for (const helper of HELPERS) {
   lines.push(`- \`h.${helper.signature}\` - ${helper.description}`);
 }
+
 lines.push('', END);
 const generated = lines.join('\n');
 
 const readme = await fs.readFile(readmePath, 'utf8');
 const start = readme.indexOf(START);
 const end = readme.indexOf(END);
+
 assert.ok(start >= 0 && end > start, `README.md needs ${START} and ${END} markers`);
 const next = readme.slice(0, start) + generated + readme.slice(end + END.length);
 

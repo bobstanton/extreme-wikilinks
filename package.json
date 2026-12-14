@@ -1,6 +1,6 @@
 {
   "name": "extreme-wikilinks",
-  "version": "0.4.0",
+  "version": "0.4.5",
   "description": "Take your Wikilinks to the eXtreme! By applying templates to change their appearance. EXTREME!",
   "main": "main.js",
   "files": [
@@ -28,22 +28,23 @@
   "author": "Bob Stanton",
   "license": "AGPL-3.0-only",
   "dependencies": {
-    "obsidian-debug-logger": "git+https://github.com/bobstanton/obsidian-debug-logger.git",
-    "placeholder-resolver": "git+https://github.com/bobstanton/placeholder-resolver.git#7450cfe6e37b09d73b66bf955fc0ddc143095e82"
+    "obsidian-debug-logger": "git+https://github.com/bobstanton/obsidian-debug-logger.git#e9cd205ae8da09db33b4c758488ec8200323d370",
+    "obsidian-update-notice": "git+https://github.com/bobstanton/obsidian-update-notice.git#dabfa75806df12ea8c3957d75178e240fb6b3cb5",
+    "placeholder-resolver": "git+https://github.com/bobstanton/placeholder-resolver.git#69c19bb29014fbc861067660bd926a6696f1e437"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",
-    "@codemirror/commands": "6.10.0",
-    "@codemirror/language": "^6.12.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.38.6",
-    "@lezer/common": "^1.5.2",
-    "@types/node": "^25.6.0",
-    "esbuild": "^0.28.0",
-    "eslint": "^9.39.4",
+    "@lezer/common": "^1.5.7",
+    "@types/node": "^25.9.13",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
     "eslint-plugin-obsidianmd": "^0.6.0",
-    "obsidian": "latest",
-    "tslib": "2.8.1",
+    "obsidian": "^1.16.0",
+    "tslib": "2.9.1",
     "typescript": "^6.0.3"
   },
   "exports": {
@@ -56,6 +57,11 @@
       "types": "./types/core.d.ts",
       "import": "./core.mjs",
       "default": "./core.mjs"
+    }
+  },
+  "overrides": {
+    "eslint-plugin-n@17.10.3": {
+      "minimatch": "^11.0.13"
     }
   }
 }

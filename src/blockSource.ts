@@ -31,8 +31,10 @@ export function parseBlockSource(source: string): BlockSource {
 
   let index = 0;
   const headerEnd = separator >= 0 ? separator : lines.length;
+
   while (index < headerEnd) {
     const line = lines[index];
+
     if (!line.trim()) {
       index += 1;
       continue;
@@ -40,6 +42,7 @@ export function parseBlockSource(source: string): BlockSource {
 
     const match = KEY_LINE.exec(line);
     const key = match?.[1];
+
     if (!match || !key || !isBlockKey(key)) {
       if (separator >= 0) {
         errors.push(match
@@ -48,18 +51,23 @@ export function parseBlockSource(source: string): BlockSource {
         index += 1;
         continue;
       }
+
       break;
     }
 
     if (values[key] !== undefined) errors.push(`"${key}" is set more than once.`);
     const value = match[2].trim();
+
     index += 1;
+
     if (value === '|') {
       const block: string[] = [];
+
       while (index < headerEnd && (/^[ \t]/.test(lines[index]) || !lines[index].trim())) {
         block.push(lines[index]);
         index += 1;
       }
+
       values[key] = dedent(block);
     } else {
       values[key] = value;
@@ -68,6 +76,7 @@ export function parseBlockSource(source: string): BlockSource {
 
   const bodyStart = separator >= 0 ? separator + 1 : index;
   const links: BlockLink[] = [];
+
   for (const line of lines.slice(bodyStart)) {
     for (const token of findWikilinkTokens(line, 0)) {
       links.push({ token, text: line.slice(token.from, token.marker?.to ?? token.to) });
@@ -90,5 +99,6 @@ function dedent(lines: string[]): string {
   while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop();
   const indents = lines.filter(line => line.trim()).map(line => /^[ \t]*/.exec(line)?.[0].length ?? 0);
   const indent = indents.length > 0 ? Math.min(...indents) : 0;
+
   return lines.map(line => line.slice(indent)).join('\n');
 }

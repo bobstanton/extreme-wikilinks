@@ -5,6 +5,7 @@ import { build } from 'esbuild';
 import ts from 'typescript';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
 await build({
   absWorkingDir: root, entryPoints: ['src/core.ts'], bundle: true,
   platform: 'browser', format: 'esm', write: false, logLevel: 'silent',
@@ -18,6 +19,7 @@ const program = ts.createProgram([path.join(root, 'types/core.d.ts')], {
   moduleResolution: ts.ModuleResolutionKind.Bundler,
 });
 const errors = ts.getPreEmitDiagnostics(program);
+
 assert.equal(errors.length, 0, ts.formatDiagnosticsWithColorAndContext(errors, {
   getCanonicalFileName: file => file, getCurrentDirectory: () => root, getNewLine: () => '\n',
 }));

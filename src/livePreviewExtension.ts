@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language';
 import { type Extension, type Range, StateEffect } from '@codemirror/state';
 import { Decoration, DecorationSet, EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { App, Component, editorInfoField, editorLivePreviewField } from 'obsidian';
+import { App, Component, Platform, editorInfoField, editorLivePreviewField } from 'obsidian';
 import type { ExtremeWikilinksSettings } from './settings';
 import type { RenderedTemplateParts } from './templateEngine';
 import { applyTemplateName, hasBlockLevelOutput, renderTemplateMarkdown } from './templateOutputRenderer';
@@ -12,6 +12,7 @@ import { createExcludeMatcher, formatOriginalWikilink, isPathExcluded, serialize
 import { messageOf } from './errors';
 
 const refreshDecorationsEffect = StateEffect.define<void>();
+
 export const invalidateRendersEffect = StateEffect.define<void>();
 
 interface WikilinkMatch {
@@ -41,13 +42,16 @@ function trackRender(start: () => Promise<RenderedTemplateParts>): TrackedRender
     value => {
       tracked.status = 'resolved';
       tracked.value = value;
+
       return value;
     },
     error => {
       tracked.status = 'rejected';
+
       throw error;
     },
   );
+
   return Object.assign(tracked, { promise });
 }
 
@@ -74,6 +78,7 @@ export function createLivePreviewExtension(app: App, getSettings: () => ExtremeW
         let shouldRebuild = update.docChanged || update.viewportChanged || update.selectionSet || hasRefreshEffect || hasInvalidateEffect;
         const isLivePreview = update.view.state.field(editorLivePreviewField);
         const livePreviewChanged = isLivePreview !== this.isLivePreview;
+
         if (livePreviewChanged) {
           shouldRebuild = true;
           this.isLivePreview = isLivePreview;
@@ -87,8 +92,10 @@ export function createLivePreviewExtension(app: App, getSettings: () => ExtremeW
             for (const tracked of this.renders.values()) {
               tracked.stale = true;
             }
+
             this.failedKeys.clear();
           }
+
           this.decorations = buildDecorations(app, getSettings, getExcludeRegexps, update.view, this.renders, this.failedKeys);
         }
       }
@@ -105,6 +112,7 @@ function buildDecorations(app: App, getSettings: () => ExtremeWikilinksSettings,
   const sourceFile = view.state.field(editorInfoField).file;
   const settings = getSettings();
   const excludeRegexps = getExcludeRegexps(settings);
+
   if (!sourceFile) {
     return Decoration.none;
   }
@@ -117,11 +125,17 @@ function buildDecorations(app: App, getSettings: () => ExtremeWikilinksSettings,
 
   for (const token of findVisibleWikilinks(view)) {
     const end = token.marker?.to ?? token.to;
-    if (view.state.selection.ranges.some(range => range.from <= end && range.to >= token.from)) continue;
+
+    if (view.state.selection.ranges.some(range =>
+      (range.from <= end && range.to >= token.from) ||
+      (Platform.isAndroidApp && range.empty && range.head === end + 1 &&
+        view.state.doc.lineAt(range.head).from === range.head)
+    )) continue;
 
     if (token.marker) {
       decorations.push(Decoration.replace({ inclusive: false }).range(token.marker.from, token.marker.to));
     }
+
     if (sourceExcluded) continue;
 
     const request = createWikilinkRenderRequest(sourceFile.path, token.rawTarget, token.linkDisplayText, {
@@ -129,6 +143,7 @@ function buildDecorations(app: App, getSettings: () => ExtremeWikilinksSettings,
       directive: token.marker?.directive,
     });
     const renderMatch = getWikilinkRenderMatch(app, settings, request, caches, excludeRegexps);
+
     if (!renderMatch) continue;
     const match: WikilinkMatch = {
       from: token.from,
@@ -145,9 +160,11 @@ function buildDecorations(app: App, getSettings: () => ExtremeWikilinksSettings,
     };
 
     const key = renderCacheKey(match);
+
     if (failedKeys.has(key)) continue;
 
     let tracked = renders.get(key);
+
     if (!tracked || tracked.stale) {
       const previousValue = tracked?.value;
       const nextTracked = trackRender(match.renderParts);
@@ -162,6 +179,7 @@ function buildDecorations(app: App, getSettings: () => ExtremeWikilinksSettings,
       });
       tracked = nextTracked;
     }
+
     if (!tracked.value) continue;
 
     decorations.push(Decoration.replace({ inclusive: false }).range(match.from, match.to));
@@ -188,12 +206,15 @@ class WikilinkTemplateWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const wrapper = createSpan({ cls: ['extreme-wikilinks-link', 'extreme-wikilinks-link-rendering'] });
+
     for (const formattingClass of this.match.formattingClasses) {
       wrapper.addClass(formattingClass);
     }
+
     applyTemplateName(wrapper, this.match.templateId);
     wrapper.textContent = this.match.linkDisplayText ?? this.match.rawTarget;
     void this.render(wrapper);
+
     return wrapper;
   }
 
@@ -215,20 +236,27 @@ class WikilinkTemplateWidget extends WidgetType {
     this.renderComponent?.unload();
     this.renderComponent = new Component();
     this.renderComponent.load();
+
     try {
       const rendered = createSpan({ cls: 'extreme-wikilinks-link' });
+
       await renderTemplateMarkdown(this.app, rendered, this.parts, this.match.sourcePath, this.renderComponent);
+
       if (hasBlockLevelOutput(rendered)) {
         wrapper.removeClass('extreme-wikilinks-link-rendering');
         this.onRenderFailure('Template produced block-level output; only inline Markdown is supported');
+
         return;
       }
+
       if (this.destroyed) return;
 
       wrapper.empty();
+
       while (rendered.firstChild) {
         wrapper.appendChild(rendered.firstChild);
       }
+
       wrapper.removeClass('extreme-wikilinks-link-rendering');
     } catch {
       wrapper.removeClass('extreme-wikilinks-link-rendering');
@@ -256,6 +284,7 @@ function renderCacheKey(match: WikilinkMatch): string {
 function recordRenderFailure(match: WikilinkMatch, error: unknown): void {
   const message = messageOf(error);
   const wikilink = formatOriginalWikilink(match.rawTarget, match.linkDisplayText);
+
   recordTemplateFailure({
     sourcePath: match.sourcePath,
     wikilink,
@@ -272,8 +301,10 @@ function findVisibleWikilinks(view: EditorView): WikilinkToken[] {
     const from = view.state.doc.lineAt(range.from).from;
     const to = view.state.doc.lineAt(range.to).to;
     const text = view.state.doc.sliceString(from, to);
+
     for (const token of findWikilinkTokens(text, from)) {
       const { from: linkFrom, to: linkTo } = token;
+
       if (linkFrom < previousTo) continue;
       if (isInExcludedSyntax(view, linkFrom)) continue;
 
@@ -290,8 +321,10 @@ const EXCLUDED_SYNTAX_NAMES = ['code', 'comment', 'math', 'frontmatter'];
 function isInExcludedSyntax(view: EditorView, pos: number): boolean {
   for (let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, 1); node; node = node.parent) {
     const name = node.type.name.toLowerCase();
+
     if (EXCLUDED_SYNTAX_NAMES.some(excluded => name.includes(excluded))) return true;
   }
+
   return false;
 }
 
@@ -305,6 +338,7 @@ const FORMATTING_CLASSES: ReadonlyArray<readonly [nodeName: string, cssClass: st
 function findFormattingClasses(view: EditorView, from: number, to: number): string[] {
   const startNames = syntaxNameSegments(view, from + 2, 1);
   const endNames = syntaxNameSegments(view, to - 2, -1);
+
   return FORMATTING_CLASSES
     .filter(([nodeName]) => startNames.has(nodeName) && endNames.has(nodeName))
     .map(([, cssClass]) => cssClass);
@@ -312,11 +346,13 @@ function findFormattingClasses(view: EditorView, from: number, to: number): stri
 
 function syntaxNameSegments(view: EditorView, pos: number, side: -1 | 1): Set<string> {
   const segments = new Set<string>();
+
   for (let node: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, side); node; node = node.parent) {
     for (const segment of node.type.name.toLowerCase().split('_')) {
       segments.add(segment);
     }
   }
+
   return segments;
 }
 
@@ -328,16 +364,19 @@ interface HeadingMark {
 function collectHeadings(view: EditorView): HeadingMark[] {
   const { state } = view;
   const headings: HeadingMark[] = [];
+
   syntaxTree(state).iterate({
     from: 0,
     to: view.viewport.to,
     enter: (node) => {
       if (!/head(er|ing)/i.test(node.type.name)) return;
       const line = state.doc.lineAt(node.from);
+
       if (headings.length > 0 && headings[headings.length - 1].from === line.from) return;
       headings.push({ from: line.from, text: cleanHeadingText(line.text) });
     },
   });
+
   return headings;
 }
 
@@ -347,9 +386,11 @@ function cleanHeadingText(line: string): string {
 
 function headingBefore(headings: HeadingMark[], pos: number): string {
   let result = '';
+
   for (const heading of headings) {
     if (heading.from >= pos) break;
     result = heading.text;
   }
+
   return result;
 }

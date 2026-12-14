@@ -5,6 +5,7 @@ export const TEMPLATE_NAME_ATTRIBUTE = 'data-extreme-wikilinks-template';
 
 export function applyTemplateName(element: HTMLElement, templateId: string): void {
   const name = templateId.trim();
+
   if (!name) return;
   element.setAttribute(TEMPLATE_NAME_ATTRIBUTE, name);
 }
@@ -22,6 +23,7 @@ function unwrapParagraph(parent: HTMLElement, paragraph: Element): void {
   while (paragraph.firstChild) {
     parent.insertBefore(paragraph.firstChild, paragraph);
   }
+
   paragraph.remove();
 }
 

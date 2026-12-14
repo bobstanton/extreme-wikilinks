@@ -2,6 +2,7 @@ import { PluginSettingTab } from 'obsidian';
 import type { SettingDefinitionItem, SettingDefinitionPage, SettingGroupItem } from 'obsidian';
 import type ExtremeWikilinksPlugin from './main';
 import { isValidRegex } from './regexUtils';
+import { releaseCheckSetting } from 'obsidian-update-notice';
 import { createExcludePattern, createTemplate } from './settings';
 import type { ExcludePattern, LinkTemplate } from './settings';
 import { validateTemplateSyntax } from './templateEngine';
@@ -60,38 +61,73 @@ export class ExtremeWikilinksSettingTab extends PluginSettingTab {
         },
         items: this.plugin.settings.templates.map((template, index) => this.templatePage(template, index)),
       },
+      releaseCheckSetting(this.plugin),
     ];
   }
 
   getControlValue(key: string): unknown {
-    const resolved = this.resolveControlTarget(key);
-    return resolved ? resolved.target[resolved.field] : undefined;
+    if (key === 'checkForUpdates') return this.plugin.settings.checkForUpdates;
+
+    const { pattern, template, field } = this.resolveControlTarget(key);
+    const entry = pattern ?? template;
+
+    return entry ? Reflect.get(entry, field) : undefined;
   }
 
   async setControlValue(key: string, value: unknown): Promise<void> {
-    const resolved = this.resolveControlTarget(key);
-    if (!resolved) return;
-    const { target, field } = resolved;
+    if (key === 'checkForUpdates') {
+      this.plugin.settings.checkForUpdates = value === true;
+      await this.plugin.saveSettings();
 
-    if (field === 'id') {
-      target[field] = (typeof value === 'string' ? value : '').trim();
-      this.plugin.saveSettingsSoon();
       return;
     }
+
+    const { pattern, template, field } = this.resolveControlTarget(key);
+    const text = typeof value === 'string' ? value : '';
+
+    if (pattern && field === 'pattern') {
+      pattern.pattern = text;
+      this.plugin.saveSettingsSoon();
+
+      return;
+    }
+
+    if (pattern && (field === 'matchSource' || field === 'matchTarget')) {
+      pattern[field] = value === true;
+      await this.plugin.saveSettings();
+
+      return;
+    }
+
+    if (!template) return;
+
+    if (field === 'id') {
+      template.id = text.trim();
+      this.plugin.saveSettingsSoon();
+
+      return;
+    }
+
     if (field === 'sourceHeadingMatch') {
-      target[field] = value === 'regex' ? 'regex' : 'exact';
+      template.sourceHeadingMatch = value === 'regex' ? 'regex' : 'exact';
       await this.plugin.saveSettings();
       // Re-renders so the source heading field revalidates under the new mode.
       this.update();
+
       return;
     }
-    if (typeof value === 'boolean') {
-      target[field] = value;
+
+    if (field === 'enabled' || field === 'collapseSpaces') {
+      template[field] = value === true;
       await this.plugin.saveSettings();
+
       return;
     }
-    target[field] = typeof value === 'string' ? value : '';
-    this.plugin.saveSettingsSoon();
+
+    if (field === 'targetProperty' || field === 'targetValue' || field === 'sourceHeading') {
+      template[field] = text;
+      this.plugin.saveSettingsSoon();
+    }
   }
 
   hide(): void {
@@ -204,6 +240,7 @@ export class ExtremeWikilinksSettingTab extends PluginSettingTab {
   private removeItem(collection: 'excludePatterns' | 'templates', item: ExcludePattern | LinkTemplate): void {
     const entries = this.plugin.settings[collection];
     const index = entries.findIndex((entry) => entry === item);
+
     if (index < 0) return;
     entries.splice(index, 1);
     void this.plugin.saveSettings();
@@ -215,6 +252,7 @@ export class ExtremeWikilinksSettingTab extends PluginSettingTab {
       name: 'Template',
       render: (setting) => {
         setting.setClass('extreme-wikilinks-template-setting');
+
         const runValidation = (value: string) => {
           void validateTemplateSyntax(value).then((error) => {
             if (template.body !== value) return;
@@ -237,18 +275,20 @@ export class ExtremeWikilinksSettingTab extends PluginSettingTab {
     };
   }
 
-  private resolveControlTarget(key: string): { target: Record<string, unknown>; field: string } | null {
+  private resolveControlTarget(key: string): { pattern?: ExcludePattern; template?: LinkTemplate; field: string } {
     const [collection, indexText, field] = key.split(':');
     const index = Number(indexText);
-    const entry = collection === 'excludePatterns' ? this.plugin.settings.excludePatterns[index]
-      : collection === 'templates' ? this.plugin.settings.templates[index]
-        : undefined;
-    return entry ? { target: entry as unknown as Record<string, unknown>, field } : null;
+
+    if (collection === 'excludePatterns') return { pattern: this.plugin.settings.excludePatterns[index], field };
+    if (collection === 'templates') return { template: this.plugin.settings.templates[index], field };
+
+    return { field };
   }
 }
 
 function moveTemplate(templates: LinkTemplate[], from: number, to: number): void {
   const template = templates[from];
+
   templates.splice(from, 1);
   templates.splice(to, 0, template);
 }

@@ -1,5 +1,6 @@
 import { EditorView } from '@codemirror/view';
-import { debounce, Events, MarkdownView, Notice, Plugin, TFile } from 'obsidian';
+import { debounce, Events, MarkdownView, Notice, Plugin } from 'obsidian';
+import { checkForRelease } from 'obsidian-update-notice';
 import { LinkRenderer } from './linkRenderer';
 import { ExtremeWikilinksSettingTab } from './SettingsTab';
 import { createLivePreviewExtension, invalidateRendersEffect } from './livePreviewExtension';
@@ -13,6 +14,9 @@ export default class ExtremeWikilinksPlugin extends Plugin {
   private settingTab: ExtremeWikilinksSettingTab | null = null;
   private pendingWrite: Promise<unknown> = Promise.resolve();
   private readonly events = new Events();
+
+  private readonly changedPaths = new Set<string>();
+  private refreshTimer?: number;
 
   private readonly debouncedSave = debounce(() => void this.saveSettings(), 400, true);
 
@@ -30,11 +34,20 @@ export default class ExtremeWikilinksPlugin extends Plugin {
       events: this.events,
       saveTemplate: (name, body) => this.saveTemplate(name, body),
     };
+
     this.registerMarkdownCodeBlockProcessor(CODE_BLOCK_LANGUAGE, (source, element, context) => {
       processCodeBlock(codeBlockHost, source, element, context);
     });
     this.registerEvent(this.app.metadataCache.on('changed', (file) => {
-      this.refreshOpenMarkdownViews(file);
+      this.changedPaths.add(file.path);
+      if (this.refreshTimer !== undefined) return;
+      this.refreshTimer = window.setTimeout(() => {
+        this.refreshTimer = undefined;
+        const paths = new Set(this.changedPaths);
+
+        this.changedPaths.clear();
+        this.refreshOpenMarkdownViews(paths);
+      }, 50);
     }));
 
     this.addCommand({
@@ -43,6 +56,7 @@ export default class ExtremeWikilinksPlugin extends Plugin {
       callback: async () => {
         try {
           const entryCount = await logger.copyToClipboard();
+
           new Notice(`Extreme wikilinks: Debug log copied (${entryCount} entries)`, 3000);
         }
         catch (error) {
@@ -54,15 +68,25 @@ export default class ExtremeWikilinksPlugin extends Plugin {
 
     this.settingTab = new ExtremeWikilinksSettingTab(this);
     this.addSettingTab(this.settingTab);
+
+    void checkForRelease(this, {
+      settings: () => this.settings,
+      onError: error => logger.debug('Could not check for an Extreme Wikilinks release', error),
+    });
   }
 
   onunload(): void {
+    if (this.refreshTimer !== undefined) window.clearTimeout(this.refreshTimer);
+    this.changedPaths.clear();
+    this.linkRenderer?.dispose();
+    this.linkRenderer = null;
     this.debouncedSave.run();
   }
 
   async onExternalSettingsChange(): Promise<void> {
     this.debouncedSave.cancel();
     const incoming = await this.readSettings();
+
     if (JSON.stringify(incoming) === JSON.stringify(this.settings)) {
       return;
     }
@@ -97,6 +121,7 @@ export default class ExtremeWikilinksPlugin extends Plugin {
 
   async saveTemplate(name: string, body: string): Promise<SaveTemplateResult> {
     const named = this.settings.templates.filter(template => template.id.trim() === name);
+
     if (named.length > 1) {
       throw new Error(`${named.length} templates are named "${name}"`);
     }
@@ -106,42 +131,43 @@ export default class ExtremeWikilinksPlugin extends Plugin {
     } else {
       this.settings.templates.push(createTemplate({ id: name, body }));
     }
+
     this.settingTab?.refresh();
     await this.saveSettings();
+
     return named.length === 1 ? 'updated' : 'created';
   }
 
   private async readSettings(): Promise<ExtremeWikilinksSettings> {
-    const savedData = await this.loadData() as Partial<ExtremeWikilinksSettings> | null;
-    return normalizeSettings(savedData ?? {});
+    const savedData: unknown = await this.loadData();
+
+    return normalizeSettings(savedData);
   }
 
-  private refreshOpenMarkdownViews(changedFile?: TFile): void {
+  private refreshOpenMarkdownViews(paths?: ReadonlySet<string>): void {
+    if (!this.linkRenderer) return;
+    void this.linkRenderer.refresh(paths).catch((error: unknown) => logger.warn('Reading view link refresh failed', error));
+
     for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
-      if (!(leaf.view instanceof MarkdownView)) {
-        continue;
-      }
-      if (changedFile && !this.shouldRefreshViewForFile(leaf.view, changedFile)) {
-        continue;
-      }
+      const view = leaf.view;
 
-      if (leaf.view.getMode() === 'preview') {
-        leaf.view.previewMode.rerender(true);
-      } else {
-        refreshLivePreviewDecorations(leaf.view);
+      if (!(view instanceof MarkdownView) || view.getMode() === 'preview') continue;
+      const sourcePath = view.file?.path;
+
+      if (paths) {
+        if (!sourcePath) continue;
+        const targets = this.app.metadataCache.resolvedLinks[sourcePath] ?? {};
+
+        if (!paths.has(sourcePath) && !Object.keys(targets).some(path => paths.has(path))) continue;
       }
+      refreshLivePreviewDecorations(view);
     }
-  }
-
-  private shouldRefreshViewForFile(view: MarkdownView, changedFile: TFile): boolean {
-    const sourcePath = view.file?.path;
-    if (!sourcePath) return false;
-    if (sourcePath === changedFile.path) return true;
-    return (this.app.metadataCache.resolvedLinks[sourcePath]?.[changedFile.path] ?? 0) > 0;
   }
 }
 
 function refreshLivePreviewDecorations(view: MarkdownView): void {
-  const editorView = (view.editor as unknown as { cm?: EditorView }).cm;
-  editorView?.dispatch({ effects: invalidateRendersEffect.of() });
+  const editor = view.editor;
+  if ('cm' in editor && editor.cm instanceof EditorView) {
+    editor.cm.dispatch({ effects: invalidateRendersEffect.of() });
+  }
 }

@@ -59,6 +59,7 @@ const core = await esbuild.context({
 
 if (watchMode) {
   await core.watch();
+
   await context.watch();
 } else {
   await core.rebuild();
