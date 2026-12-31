@@ -104,8 +104,10 @@ Templates are managed in plugin settings.
 
 **Date and vault**
 
-- `{this.today}` - Current date as `YYYY-MM-DD`
-- `{this.now}` - Current time as an ISO timestamp
+- `{this.today}` - Current UTC date as `YYYY-MM-DD`
+- `{this.now}` - Current UTC time as an ISO timestamp
+- `{this.localToday}` - Current local date as `YYYY-MM-DD`
+- `{this.localNow}` - Current local date and time as `YYYY-MM-DDTHH:mm:ss`
 - `{this.year}` - Current year
 - `{this.month}` - Current month, 1 to 12
 - `{this.day}` - Current day of the month
@@ -231,3 +233,9 @@ And there are built in classes for `extreme-wikilinks-faint` and `extreme-wikili
 ```text
 <span class="extreme-wikilinks-faint">{this.wikilink}</span>
 ```
+
+## Network use
+
+At startup, Extreme Wikilinks checks GitHub (`api.github.com`) for a newer release. The request includes the repository name and owner. The plugin compares versions locally and displays a notice when an update is available.
+
+Turn off **Check for new releases** in the plugin settings to disable this request.

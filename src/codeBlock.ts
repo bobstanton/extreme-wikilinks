@@ -190,7 +190,7 @@ class ExtremeWikilinksBlock extends MarkdownRenderChild {
 
     if (this.isDraft) {
       const draft = createTemplate({ id: this.block.name ?? '', body: this.draft });
-      const why = leftAlone ? `Your settings leave this link alone: ${leftAlone.why}` : '';
+      const why = leftAlone ? `Outside this preview, the link stays unchanged. ${leftAlone.why}` : '';
 
       return this.renderEntry({ link, tag: '', group: null, why, skipped: [], template: draft, target });
     }
@@ -207,7 +207,7 @@ class ExtremeWikilinksBlock extends MarkdownRenderChild {
 
     const label = templateLabel(matched);
 
-    return this.renderEntry({ link, tag: label, group: label, why: `${label} · ${matched.reason}`, skipped, template: matched.template, target });
+    return this.renderEntry({ link, tag: label, group: label, why: `${label} - ${matched.reason}`, skipped, template: matched.template, target });
   }
 
   private async renderEntry(base: EntryBase & { readonly template: LinkTemplate; readonly target: EntryTarget }): Promise<Entry> {
@@ -216,7 +216,7 @@ class ExtremeWikilinksBlock extends MarkdownRenderChild {
     try {
       const { markdown } = await renderTemplate(this.host.app, target.file, template, target.context, template.collapseSpaces);
 
-      if (!markdown) return { ...base, state: 'plain', why: [base.why, 'Produced no text, so the normal link shows'].filter(Boolean).join(' · ') };
+      if (!markdown) return { ...base, state: 'plain', why: [base.why, 'Empty output. Showing the original link.'].filter(Boolean).join(' - ') };
 
       return { ...base, state: 'rendered', markdown };
     } catch (error) {
@@ -457,7 +457,7 @@ class ExtremeWikilinksBlock extends MarkdownRenderChild {
       stopConfirming.cancel();
       button.disabled = true;
       this.host.saveTemplate(name, this.draft).then(result => {
-        new Notice(result === 'created' ? `Saved template "${name}" at the end of your templates.` : `Updated template "${name}".`, 5000);
+        new Notice(result === 'created' ? `Added "${name}" to the end of the template list.` : `Updated template "${name}".`, 5000);
       }, (error: unknown) => {
         button.disabled = false;
         new Notice(`Could not save template: ${messageOf(error)}`, 5000);
@@ -509,6 +509,6 @@ function addValueRow(body: HTMLElement, name: string, value: unknown, descriptio
   const cell = row.createEl('td');
 
   if (value instanceof UnreadableValue) cell.createSpan({ cls: 'extreme-wikilinks-block-error', text: value.message });
-  else if (value === undefined || value === null) cell.createSpan({ cls: 'extreme-wikilinks-block-hint', text: value === null ? 'null' : '—' });
+  else if (value === undefined || value === null) cell.createSpan({ cls: 'extreme-wikilinks-block-hint', text: value === null ? 'null' : 'undefined' });
   else cell.setText(formatValue(value, { timestamp }));
 }

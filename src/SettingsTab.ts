@@ -260,19 +260,40 @@ export class ExtremeWikilinksSettingTab extends PluginSettingTab {
           });
         };
 
-        this.editors.push(createTemplateEditor({
+        let frontmatterKeys: string[] | undefined;
+        const editor = createTemplateEditor({
           parent: setting.controlEl.createDiv({ cls: 'extreme-wikilinks-template-editor' }),
           value: template.body,
           label: 'Template',
+          getFrontmatterKeys: () => frontmatterKeys ??= this.collectFrontmatterKeys(),
           onChange: (value) => {
             template.body = value;
             this.plugin.saveSettingsSoon();
             runValidation(value);
           },
-        }));
+        });
+        this.editors.push(editor);
+        queueMicrotask(() => {
+          if (editor.dom.isConnected) editor.setRoot(editor.dom.ownerDocument);
+        });
         runValidation(template.body);
       },
     };
+  }
+
+  private collectFrontmatterKeys(): string[] {
+    const { vault, metadataCache } = this.plugin.app;
+    const keys = new Set<string>();
+
+    for (const file of vault.getMarkdownFiles()) {
+      const frontmatter = metadataCache.getFileCache(file)?.frontmatter;
+
+      if (frontmatter) {
+        for (const key of Object.keys(frontmatter)) keys.add(key);
+      }
+    }
+
+    return [...keys];
   }
 
   private resolveControlTarget(key: string): { pattern?: ExcludePattern; template?: LinkTemplate; field: string } {

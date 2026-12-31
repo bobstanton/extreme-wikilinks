@@ -10,6 +10,7 @@ export interface TemplateEditorOptions {
   readonly value: string;
   readonly label: string;
   onChange(value: string): void;
+  getFrontmatterKeys?(): readonly string[];
   getValues?(): TemplateValues | null;
 }
 
@@ -28,7 +29,7 @@ export function createTemplateEditor(options: TemplateEditorOptions): EditorView
         keymap.of([...defaultKeymap, ...historyKeymap]),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ 'aria-label': options.label, spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
-        autocompletion({ override: [context => completeTemplate(context, options.getValues?.() ?? null)], icons: false }),
+        autocompletion({ override: [context => completeTemplate(context, options)], icons: false }),
         EditorView.updateListener.of(update => {
           if (update.docChanged) options.onChange(update.state.doc.toString());
         }),
@@ -45,12 +46,13 @@ const SECTIONS = {
   helper: { name: 'Helpers', rank: 2 },
 };
 
-function completeTemplate(context: CompletionContext, values: TemplateValues | null): CompletionResult | null {
-  const member = context.matchBefore(/\b(?:this|h)\.[\w$]*/);
+function completeTemplate(context: CompletionContext, editor: TemplateEditorOptions): CompletionResult | null {
+  const member = context.matchBefore(/\b(?:this(?:\.frontmatter)?|h)\.[\w$]*/);
 
   if (member) {
-    const from = member.from + member.text.indexOf('.') + 1;
-    const options = member.text.startsWith('h.') ? helperCompletions('') : valueCompletions(values, 'member');
+    const from = member.from + member.text.lastIndexOf('.') + 1;
+    const options = member.text.startsWith('h.') ? helperCompletions('')
+      : valueCompletions(editor, member.text.startsWith('this.frontmatter.') ? 'frontmatter' : 'member');
 
     return { from, options, validFor: WORD };
   }
@@ -61,7 +63,7 @@ function completeTemplate(context: CompletionContext, values: TemplateValues | n
 
   return {
     from: opened.from + 1,
-    options: [...valueCompletions(values, 'expression'), ...helperCompletions('h.')],
+    options: [...valueCompletions(editor, 'expression'), ...helperCompletions('h.')],
     validFor: WORD,
   };
 }
@@ -82,17 +84,25 @@ function helperCompletions(prefix: string): Completion[] {
   });
 }
 
-function valueCompletions(values: TemplateValues | null, mode: 'member' | 'expression'): Completion[] {
-  const frontmatter = Object.keys(values?.frontmatter ?? {})
-    .filter(key => key !== 'position' && !BUILTIN_VALUE_NAMES.has(key))
-    .map((key): Completion => ({
+function valueCompletions(editor: TemplateEditorOptions, mode: 'member' | 'expression' | 'frontmatter'): Completion[] {
+  const values = editor.getValues?.();
+  const keys = editor.getFrontmatterKeys?.() ?? Object.keys(values?.frontmatter ?? {});
+  const frontmatter = keys.filter(key => key !== 'position').map((key): Completion => {
+    const nested = mode === 'frontmatter' || BUILTIN_VALUE_NAMES.has(key);
+    const access = propertyAccess(key);
+    const path = nested ? `.frontmatter${access}` : access;
+
+    return {
       label: key,
-      displayLabel: `this${propertyAccess(key)}`,
+      displayLabel: `this${path}`,
       detail: preview(values?.frontmatter[key]),
       type: 'property',
       section: SECTIONS.frontmatter,
-      apply: valueApply(key, mode),
-    }));
+      apply: valueApply(mode === 'frontmatter' ? access : path, mode === 'expression'),
+    };
+  });
+
+  if (mode === 'frontmatter') return frontmatter;
 
   const builtins = BUILTIN_VALUES.map((builtin): Completion => ({
     label: builtin.name,
@@ -101,17 +111,15 @@ function valueCompletions(values: TemplateValues | null, mode: 'member' | 'expre
     info: stripCode(builtin.description),
     type: 'variable',
     section: SECTIONS.builtin,
-    apply: valueApply(builtin.name, mode),
+    apply: valueApply(propertyAccess(builtin.name), mode === 'expression'),
   }));
 
   return [...frontmatter, ...builtins];
 }
 
-function valueApply(key: string, mode: 'member' | 'expression'): Completion['apply'] {
-  const access = propertyAccess(key);
-
-  if (mode === 'expression') return `this${access}`;
-  if (access.startsWith('.')) return key;
+function valueApply(access: string, expression: boolean): Completion['apply'] {
+  if (expression) return `this${access}`;
+  if (access.startsWith('.')) return access.slice(1);
 
   return (view, _completion, from, to) => {
     view.dispatch({ changes: { from: from - 1, to, insert: access }, selection: { anchor: from - 1 + access.length } });

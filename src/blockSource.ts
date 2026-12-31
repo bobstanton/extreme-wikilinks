@@ -47,7 +47,7 @@ export function parseBlockSource(source: string): BlockSource {
       if (separator >= 0) {
         errors.push(match
           ? `Unknown setting "${match[1]}" on line ${index + 1}. Use ${BLOCK_KEYS.join(', ')}.`
-          : `Line ${index + 1} is above the --- line but is not a setting such as "template: …".`);
+          : `Expected a setting such as "template: {this.title}" on line ${index + 1} before ---.`);
         index += 1;
         continue;
       }

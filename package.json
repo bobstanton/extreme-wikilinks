@@ -1,6 +1,6 @@
 {
   "name": "extreme-wikilinks",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "Take your Wikilinks to the eXtreme! By applying templates to change their appearance. EXTREME!",
   "main": "main.js",
   "files": [
@@ -28,9 +28,9 @@
   "author": "Bob Stanton",
   "license": "AGPL-3.0-only",
   "dependencies": {
-    "obsidian-debug-logger": "git+https://github.com/bobstanton/obsidian-debug-logger.git#e9cd205ae8da09db33b4c758488ec8200323d370",
+    "obsidian-debug-logger": "git+https://github.com/bobstanton/obsidian-debug-logger.git#cee1159105f568501be8bfcf6362f95037f3a82f",
     "obsidian-update-notice": "git+https://github.com/bobstanton/obsidian-update-notice.git#dabfa75806df12ea8c3957d75178e240fb6b3cb5",
-    "placeholder-resolver": "git+https://github.com/bobstanton/placeholder-resolver.git#69c19bb29014fbc861067660bd926a6696f1e437"
+    "placeholder-resolver": "git+https://github.com/bobstanton/placeholder-resolver.git#50dd917e36a5b05e9677b2a4fab71f0b7db3fb7a"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",
@@ -61,7 +61,7 @@
   },
   "overrides": {
     "eslint-plugin-n@17.10.3": {
-      "minimatch": "^11.0.13"
+      "minimatch": "11.0.33"
     }
   }
 }

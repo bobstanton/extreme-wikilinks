@@ -26,7 +26,9 @@ export interface ExtremeWikilinksSettings {
 export const DEFAULT_SETTINGS: ExtremeWikilinksSettings = {
   checkForUpdates: true,
   excludePatterns: [],
-  templates: [],
+  templates: [createTemplate({
+    body: '{this.icon} [[{this.linkDestination}|{this.linkDisplayText} {this.Distance}]]',
+  })],
 };
 
 const HEADING_MATCH_MODES = ['exact', 'regex'] as const;
@@ -52,7 +54,7 @@ export function normalizeSettings(saved: unknown): ExtremeWikilinksSettings {
 
   return {
     checkForUpdates: booleanOr(settings.checkForUpdates, true),
-    templates: listOf(settings.templates).filter(isRecord).map(normalizeTemplate),
+    templates: listOf(settings.templates ?? DEFAULT_SETTINGS.templates).filter(isRecord).map(normalizeTemplate),
     excludePatterns: listOf(settings.excludePatterns).filter(isRecord).map(normalizeExcludePattern),
   };
 }

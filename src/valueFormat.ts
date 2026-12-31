@@ -24,5 +24,5 @@ export function formatValue(value: unknown, { maxLength = 300, timestamp = false
 }
 
 function truncate(text: string, maxLength: number): string {
-  return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
 }
