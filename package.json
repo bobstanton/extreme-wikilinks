@@ -1,6 +1,6 @@
 {
   "name": "extreme-wikilinks",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "Take your Wikilinks to the eXtreme! By applying templates to change their appearance. EXTREME!",
   "main": "main.js",
   "files": [
@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "node esbuild.config.mjs watch",
     "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
-    "prepare": "npm run build",
+    "test": "npm run lint && npm run check:core",
     "lint": "eslint .",
     "check:core": "npm run types && node scripts/check-core.mjs",
     "readme": "node scripts/generate-readme.mjs",
@@ -28,9 +28,9 @@
   "author": "Bob Stanton",
   "license": "AGPL-3.0-only",
   "dependencies": {
-    "obsidian-debug-logger": "git+https://github.com/bobstanton/obsidian-debug-logger.git#cee1159105f568501be8bfcf6362f95037f3a82f",
-    "obsidian-update-notice": "git+https://github.com/bobstanton/obsidian-update-notice.git#dabfa75806df12ea8c3957d75178e240fb6b3cb5",
-    "placeholder-resolver": "git+https://github.com/bobstanton/placeholder-resolver.git#50dd917e36a5b05e9677b2a4fab71f0b7db3fb7a"
+    "obsidian-debug-logger": "https://github.com/bobstanton/obsidian-debug-logger/releases/download/0.0.1/obsidian-debug-logger-0.0.1.tgz",
+    "obsidian-update-notice": "https://github.com/bobstanton/obsidian-update-notice/releases/download/0.0.1/obsidian-update-notice-0.0.1.tgz",
+    "placeholder-resolver": "https://github.com/bobstanton/placeholder-resolver/releases/download/0.0.1/placeholder-resolver-0.0.1.tgz"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",
